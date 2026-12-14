@@ -51,7 +51,7 @@ export const masks = {
 
   // Discover: Starts with 6011 or 65 or 64[4-9], 16 digits
   discover: {
-    final: /^6(?:011|5[0-9]{2})[0-9]{12}$/, // Exactly 16 digits
+    final: /^6(?:011|5[0-9]{2}|4[4-9][0-9])[0-9]{12}$/, // Exactly 16 digits
     start: /^(6011|65|64[4-9])/, // Checks if the input starts with 6011, 65, or 64 followed by 4-9
     mask: [
       ...new Array(4).fill(/\d/),
@@ -66,7 +66,7 @@ export const masks = {
 
   // Diners Club: Starts with 30[0-5], 36, 38, or 39, 14 digits
   diners: {
-    final: /^3(?:0[0-5]|[68][0-9])[0-9]{11}$/, // Exactly 14 digits
+    final: /^3(?:0[0-5]|[689][0-9])[0-9]{11}$/, // Exactly 14 digits
     start: /^(30[0-5]|36|38|39)/, // Checks if the input starts with 30-35, 36, 38, or 39
     mask: [
       ...new Array(4).fill(/\d/),
@@ -74,6 +74,8 @@ export const masks = {
       ...new Array(4).fill(/\d/),
       " ",
       ...new Array(4).fill(/\d/),
+      " ",
+      ...new Array(2).fill(/\d/),
     ],
   },
 
@@ -88,16 +90,24 @@ export const masks = {
       " ",
       ...new Array(4).fill(/\d/),
       " ",
-      ...new Array(3).fill(/\d/), // Optional for 15-digit cards
+      ...new Array(4).fill(/\d/), // Supports 15- and 16-digit cards
     ],
   },
 };
 
-export type TypeChangeOptions = {
-  type: string;
-  value: string;
-  valid: boolean;
-};
+type CardType = keyof typeof masks;
+
+function detectCardType(raw: string): CardType | "unknown" {
+  const value = raw.replace(/\s+/g, "");
+
+  for (const type of Object.keys(masks) as CardType[]) {
+    if (masks[type].start.test(value)) {
+      return type;
+    }
+  }
+
+  return "unknown";
+}
 
 export type Options = {
   fields: {
@@ -105,7 +115,6 @@ export type Options = {
       number: string | HTMLInputElement;
       date: string | HTMLInputElement;
       cvv: string | HTMLInputElement;
-      name?: string | HTMLInputElement;
     };
   };
 };
@@ -114,103 +123,94 @@ export class SimpleCard {
   public declare number: HTMLInputElement;
   public declare date: HTMLInputElement;
   public declare cvv: HTMLInputElement;
+  #masks: Maskito[] = [];
 
   constructor(public options: Options) {}
 
+  #resolveInput(
+    field: "number" | "date" | "cvv",
+    target: string | HTMLInputElement
+  ): HTMLInputElement {
+    const element =
+      target instanceof HTMLInputElement
+        ? target
+        : document.querySelector<HTMLInputElement>(target);
+
+    if (!element) {
+      throw new Error(
+        `SimpleCard: could not find "${field}" input (${String(target)})`
+      );
+    }
+
+    return element;
+  }
+
   mount() {
-    this.number =
-      this.options.fields.card.number instanceof HTMLInputElement
-        ? this.options.fields.card.number
-        : (document.querySelector(
-            this.options.fields.card.number
-          ) as HTMLInputElement);
+    const number = this.#resolveInput("number", this.options.fields.card.number);
+    const date = this.#resolveInput("date", this.options.fields.card.date);
+    const cvv = this.#resolveInput("cvv", this.options.fields.card.cvv);
 
-    this.date =
-      this.options.fields.card.date instanceof HTMLInputElement
-        ? this.options.fields.card.date
-        : (document.querySelector(
-            this.options.fields.card.date
-          ) as HTMLInputElement);
+    this.destroy();
 
-    this.cvv =
-      this.options.fields.card.cvv instanceof HTMLInputElement
-        ? this.options.fields.card.cvv
-        : (document.querySelector(
-            this.options.fields.card.cvv
-          ) as HTMLInputElement);
+    this.number = number;
+    this.date = date;
+    this.cvv = cvv;
 
     this.#mask();
 
     return this;
   }
 
+  destroy() {
+    for (const mask of this.#masks) {
+      mask.destroy();
+    }
+
+    this.#masks = [];
+  }
+
   #mask() {
-    new Maskito(this.number as MaskitoElement, {
-      mask: (state) => {
-        if (masks.visa.start.test(state.value)) {
-          return masks.visa.mask;
-        }
+    this.#masks = [
+      new Maskito(this.number as MaskitoElement, {
+        mask: (state) => {
+          const type = detectCardType(state.value);
 
-        if (masks.mastercard.start.test(state.value)) {
-          return masks.mastercard.mask;
-        }
+          return type === "unknown" ? numbers : masks[type].mask;
+        },
+      }),
 
-        if (masks.amex.start.test(state.value)) {
-          return masks.amex.mask;
-        }
+      new Maskito(
+        this.date as MaskitoElement,
+        maskitoDateOptionsGenerator({
+          mode: "mm/yy",
+          separator: "/",
+        })
+      ),
 
-        if (masks.discover.start.test(state.value)) {
-          return masks.discover.mask;
-        }
+      new Maskito(this.cvv as MaskitoElement, {
+        mask: () => {
+          if (this.type() === "amex") {
+            return [/\d/, /\d/, /\d/, /\d/];
+          }
 
-        if (masks.diners.start.test(state.value)) {
-          return masks.diners.mask;
-        }
-
-        if (masks.jcb.start.test(state.value)) {
-          return masks.jcb.mask;
-        }
-
-        return new RegExp(numbers);
-      },
-    });
-
-    new Maskito(
-      this.date as MaskitoElement,
-      maskitoDateOptionsGenerator({
-        mode: "mm/yy",
-        separator: "/",
-      })
-    );
-
-    new Maskito(this.cvv as MaskitoElement, {
-      mask: () => {
-        if (this.type() === "amex") {
-          return [/\d/, /\d/, /\d/, /\d/];
-        }
-
-        return [/\d/, /\d/, /\d/];
-      },
-    });
+          return [/\d/, /\d/, /\d/];
+        },
+      }),
+    ];
   }
 
   check() {
-    const number =
-      masks.visa.final.test(this.value("number")!) ||
-      masks.mastercard.final.test(this.value("number")!) ||
-      masks.amex.final.test(this.value("number")!) ||
-      masks.discover.final.test(this.value("number")!) ||
-      masks.diners.final.test(this.value("number")!) ||
-      masks.jcb.final.test(this.value("number")!);
-
-    const date = new RegExp("^(0[1-9]|1[0-2])/(?:\\d{2})$").test(
-      this.date.value
+    const rawNumber = this.value("number")!;
+    const number = Object.values(masks).some((mask) =>
+      mask.final.test(rawNumber)
     );
+
+    const date = /^(0[1-9]|1[0-2])\/\d{2}$/.test(this.date.value);
 
     const cvv =
       this.type() === "amex"
-        ? new RegExp("^[0-9]{4}$").test(this.cvv.value)
-        : new RegExp("^[0-9]{3}$").test(this.cvv.value);
+        ? /^[0-9]{4}$/.test(this.cvv.value)
+        : /^[0-9]{3}$/.test(this.cvv.value);
 
     return {
       valid: number && date && cvv,
@@ -230,31 +230,7 @@ export class SimpleCard {
   }
 
   type() {
-    if (masks.visa.start.test(this.number.value)) {
-      return "visa";
-    }
-
-    if (masks.mastercard.start.test(this.number.value)) {
-      return "mastercard";
-    }
-
-    if (masks.amex.start.test(this.number.value)) {
-      return "amex";
-    }
-
-    if (masks.discover.start.test(this.number.value)) {
-      return "discover";
-    }
-
-    if (masks.diners.start.test(this.number.value)) {
-      return "diners";
-    }
-
-    if (masks.jcb.start.test(this.number.value)) {
-      return "jcb";
-    }
-
-    return "unknown";
+    return detectCardType(this.number.value);
   }
 
   value(field: "number" | "date" | "year" | "month" | "cvv") {
@@ -267,7 +243,7 @@ export class SimpleCard {
     }
 
     if (field === "year") {
-      const [, year] = this.date.value.split("/");
+      const [, year = ""] = this.date.value.split("/");
 
       return year;
     }
@@ -293,8 +269,10 @@ declare global {
   }
 }
 
-window.SimpleCard = SimpleCard;
-window.createSimpleCard = createSimpleCard;
+if (typeof window !== "undefined") {
+  window.SimpleCard = SimpleCard;
+  window.createSimpleCard = createSimpleCard;
+}
 
 export function createSimpleCard(options: Options) {
   return new SimpleCard(options);

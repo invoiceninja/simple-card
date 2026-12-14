@@ -23,7 +23,7 @@ npm i @invoiceninja/simple-card
     />
 
     <input type="text" name="date" placeholder="mm/yy" id="date" />
-    <input type="text" name="number" placeholder="000" id="cvv" />
+    <input type="text" name="cvv" placeholder="000" id="cvv" />
 </form>
 ```
 
@@ -59,7 +59,7 @@ simpleCard.type() // visa, mastercard .. or unknown.
 
 ### Requirements
 
-- Node.js 20.x
+- Node.js 22.x+
 
 You can start by cloning repository locally using git.
 
