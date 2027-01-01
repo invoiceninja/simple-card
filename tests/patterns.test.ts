@@ -28,9 +28,16 @@ test("mastercard", () => {
   const valid = [
     "5123 4567 8912 3456",
     "5123456789123456",
+    "2221 0000 0000 0009", // First number of the 2-series
+    "2223 0031 2200 3222",
+    "2230 0000 0000 0008",
+    "2299 0000 0000 0005",
+    "2720 9999 9999 9996", // Last number of the 2-series
   ];
 
   const invalid = [
+    "2220 9999 9999 9999", // Before the 2-series
+    "2721 0000 0000 0000", // After the 2-series
     "4123 4567 8912 3456", // Starts with 4 (not MasterCard)
     "5123 4567 8912", // 12 digits
     "5123 4567 8912 34567", // 17 digits

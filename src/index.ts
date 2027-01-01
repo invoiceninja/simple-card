@@ -21,10 +21,11 @@ export const masks = {
     ],
   },
 
-  // MasterCard: Starts with 51-55, 16 digits
+  // MasterCard: Starts with 51-55 or 2221-2720, 16 digits
   mastercard: {
-    final: /^5[1-5][0-9]{14}$/, // Exactly 16 digits
-    start: /^5[1-5]/, // Checks if the input starts with 51-55
+    final:
+      /^(?:5[1-5][0-9]{2}|222[1-9]|22[3-9][0-9]|2[3-6][0-9]{2}|27[01][0-9]|2720)[0-9]{12}$/, // Exactly 16 digits
+    start: /^(?:5[1-5]|222[1-9]|22[3-9]|2[3-6]|27[01]|2720)/, // Checks if the input starts with 51-55 or 2221-2720
     mask: [
       ...new Array(4).fill(/\d/),
       " ",
