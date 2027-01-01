@@ -190,6 +190,7 @@ describe("SimpleCard", () => {
     const cases: Array<[string, ReturnType<SimpleCard["type"]>]> = [
       ["4123456789123456", "visa"],
       ["5123456789123456", "mastercard"],
+      ["2223003122003222", "mastercard"],
       ["378282246310005", "amex"],
       ["6011111111111117", "discover"],
       ["30569309025904", "diners"],
